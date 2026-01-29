@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Painel Seguro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f8fafc; }
+        .tab-content { display: none; animation: fadeIn 0.3s ease-in-out; }
+        .tab-content.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+        
+        .modal-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.8); z-index: 2000; justify-content: center; align-items: center; backdrop-filter: blur(5px); padding: 20px; }
+        .modal-active { display: flex; }
+        
+        /* Login Screen */
+        #login-screen { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: #0f172a; z-index: 9999; display: flex; flex-col; justify-content: center; align-items: center; padding: 20px; }
+        
+        .day-btn.selected { background-color: #0f172a; color: white; border-color: #0f172a; }
+        .color-dot { width: 32px; height: 32px; border-radius: 50%; cursor: pointer; border: 3px solid transparent; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .color-dot.selected { transform: scale(1.1); box-shadow: 0 0 0 2px white, 0 0 0 4px #94a3b8; }
+        .task-card { cursor: pointer; transition: transform 0.1s; }
+        .task-card:active { transform: scale(0.97); }
+        
+        .spinner { border: 3px solid rgba(255,255,255,0.3); border-radius: 50%; border-top: 3px solid #fff; width: 20px; height: 20px; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="text-slate-800 md:p-4 min-h-screen flex justify-center">
+
+    <div id="login-screen">
+        <div class="bg-white p-8 rounded-2xl shadow-2xl w-full max-w-sm text-center">
+            <div class="text-5xl mb-4">🔒</div>
+            <h2 class="text-2xl font-bold text-slate-800 mb-2">Acesso Restrito</h2>
+            <p class="text-sm text-slate-500 mb-6">Seus dados estão protegidos na nuvem.</p>
+            
+            <div id="url-config-area" class="mb-4 text-left hidden">
+                <label class="text-xs font-bold text-slate-400 uppercase">URL do Google Script (Nova)</label>
+                <input type="text" id="api-url-input" class="w-full p-3 border rounded-lg mt-1 text-xs bg-slate-50" placeholder="https://script.google.com/...">
+            </div>
+
+            <input type="password" id="login-pass" class="w-full p-4 border border-slate-300 rounded-lg mb-4 text-center text-xl outline-none focus:ring-2 focus:ring-blue-500" placeholder="Senha de Acesso">
+            
+            <button onclick="attemptLogin()" id="btn-login" class="w-full bg-slate-900 text-white font-bold py-4 rounded-lg hover:bg-slate-800 transition flex justify-center items-center gap-2">
+                <span>ENTRAR</span>
+            </button>
+            <p id="login-msg" class="text-red-500 text-xs mt-3 h-4"></p>
+        </div>
+    </div>
+
+    <div id="app-container" class="w-full max-w-[1400px] bg-white md:rounded-xl shadow-xl overflow-hidden min-h-[100vh] md:min-h-[850px] flex flex-col relative hidden">
+        
+        <div class="bg-slate-800 text-slate-300 text-[11px] py-2 px-4 flex justify-between items-center font-mono">
+            <span id="sync-status" class="flex items-center gap-2">🟢 Online</span>
+            <button onclick="logout()" class="hover:text-white underline">Sair</button>
+        </div>
+
+        <nav class="flex bg-slate-900 text-slate-300 shadow-md sticky top-0 z-50">
+            <button onclick="switchTab('tab-rotina')" class="flex-1 py-4 text-sm font-semibold hover:bg-slate-800 hover:text-white border-b-4 border-transparent active-tab" id="btn-tab-rotina">📅 Rotina</button>
+            <button onclick="switchTab('tab-financeiro')" class="flex-1 py-4 text-sm font-semibold hover:bg-slate-800 hover:text-white border-b-4 border-transparent" id="btn-tab-financeiro">💰 Finanças</button>
+            <button onclick="switchTab('tab-treinos')" class="flex-1 py-4 text-sm font-semibold hover:bg-slate-800 hover:text-white border-b-4 border-transparent" id="btn-tab-treinos">💪 Treinos</button>
+        </nav>
+
+        <main class="flex-grow overflow-y-auto bg-slate-50 p-4 pb-20">
+            <section id="tab-rotina" class="tab-content active">
+                <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 mb-6">
+                    <div class="flex justify-between items-center mb-4 border-b pb-2">
+                        <h3 class="text-sm font-bold text-slate-500 uppercase">Nova Atividade</h3>
+                        <button onclick="resetForm()" id="btn-cancel-edit" class="hidden text-xs text-red-500 font-bold hover:underline">CANCELAR</button>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
+                        <div class="md:col-span-4"><label class="text-xs font-bold text-slate-400">ATIVIDADE</label><input type="text" id="rt-name" class="w-full mt-1 p-2 border rounded-lg outline-none text-sm font-medium"></div>
+                        <div class="md:col-span-2"><label class="text-xs font-bold text-slate-400">INÍCIO</label><input type="time" id="rt-start" class="w-full mt-1 p-2 border rounded-lg outline-none text-sm font-medium"></div>
+                        <div class="md:col-span-2"><label class="text-xs font-bold text-slate-400">FIM</label><input type="time" id="rt-end" class="w-full mt-1 p-2 border rounded-lg outline-none text-sm font-medium"></div>
+                        <div class="md:col-span-4"><label class="text-xs font-bold text-slate-400">OBS</label><input type="text" id="rt-notes" class="w-full mt-1 p-2 border rounded-lg outline-none text-sm"></div>
+                        
+                        <div class="md:col-span-5 bg-slate-50 p-3 rounded-lg border border-slate-100">
+                            <div class="flex items-center gap-3 mb-2"><span class="text-xs font-bold text-slate-500 w-12">Fundo</span><div class="flex gap-2" id="bg-selector"></div></div>
+                            <div class="flex items-center gap-3 mb-2"><span class="text-xs font-bold text-slate-500 w-12">Texto</span><div class="flex gap-2" id="txt-selector"></div></div>
+                            <div class="flex items-center gap-3"><span class="text-xs font-bold text-slate-500 w-12">Obs</span><div class="flex gap-2" id="note-selector"></div></div>
+                            <input type="hidden" id="rt-bg-color" value="#3b82f6"><input type="hidden" id="rt-txt-color" value="#ffffff"><input type="hidden" id="rt-note-color" value="#f59e0b">
+                        </div>
+
+                        <div class="md:col-span-7 flex flex-col justify-center pl-2">
+                            <label class="text-xs font-bold text-slate-400 mb-2">DIAS:</label>
+                            <div class="flex flex-wrap gap-2 items-center">
+                                <button onclick="toggleAllDays()" class="text-xs font-bold px-3 py-2 rounded-lg border border-slate-300 hover:bg-slate-200 text-slate-600 mr-2" id="btn-all-days">TODOS</button>
+                                <button onclick="toggleDay(this,'1')" class="day-btn text-xs font-bold px-3 py-2 rounded-lg border bg-white text-slate-600">Seg</button>
+                                <button onclick="toggleDay(this,'2')" class="day-btn text-xs font-bold px-3 py-2 rounded-lg border bg-white text-slate-600">Ter</button>
+                                <button onclick="toggleDay(this,'3')" class="day-btn text-xs font-bold px-3 py-2 rounded-lg border bg-white text-slate-600">Qua</button>
+                                <button onclick="toggleDay(this,'4')" class="day-btn text-xs font-bold px-3 py-2 rounded-lg border bg-white text-slate-600">Qui</button>
+                                <button onclick="toggleDay(this,'5')" class="day-btn text-xs font-bold px-3 py-2 rounded-lg border bg-white text-slate-600">Sex</button>
+                                <button onclick="toggleDay(this,'6')" class="day-btn text-xs font-bold px-3 py-2 rounded-lg border bg-white text-slate-600">Sáb</button>
+                                <button onclick="toggleDay(this,'0')" class="day-btn text-xs font-bold px-3 py-2 rounded-lg border bg-white text-slate-600">Dom</button>
+                            </div>
+                        </div>
+                    </div>
+                    <button onclick="saveRoutineItem()" id="btn-save-routine" class="w-full mt-6 bg-slate-800 hover:bg-slate-900 text-white text-sm font-bold py-3 rounded-lg transition shadow-lg flex justify-center items-center gap-2">
+                        <span>SALVAR ATIVIDADE</span>
+                    </button>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-7 gap-3 min-h-[500px]" id="week-grid"></div>
+            </section>
+
+            <section id="tab-financeiro" class="tab-content">
+                <div class="bg-gradient-to-r from-emerald-500 to-green-600 rounded-xl p-6 text-white shadow-lg mb-6 flex justify-between items-center">
+                    <div><p class="text-green-100 text-sm font-medium uppercase">Total Gasto</p><h3 class="text-4xl font-bold mt-1" id="fin-total">R$ 0,00</h3></div>
+                    <div class="text-5xl opacity-30">💸</div>
+                </div>
+                <div class="bg-white p-4 rounded-xl shadow-sm border mb-6 flex gap-2">
+                    <input type="text" id="fin-desc" placeholder="Descrição" class="flex-grow p-3 border rounded-lg text-sm">
+                    <input type="number" id="fin-val" placeholder="R$" class="w-24 p-3 border rounded-lg text-sm">
+                    <input type="date" id="fin-date" class="p-3 border rounded-lg text-sm">
+                    <button onclick="addFinance()" class="bg-emerald-600 text-white px-4 rounded-lg font-bold shadow hover:bg-emerald-700">+</button>
+                </div>
+                <div class="bg-white rounded-xl shadow-sm overflow-hidden"><table class="w-full text-sm text-left"><tbody id="fin-list"></tbody></table></div>
+            </section>
+
+            <section id="tab-treinos" class="tab-content">
+                <div class="bg-white p-4 rounded-xl shadow-sm border mb-6 flex gap-2">
+                    <input type="text" id="wo-name" placeholder="Exercício" class="flex-grow p-3 border rounded-lg text-sm">
+                    <input type="text" id="wo-reps" placeholder="Séries" class="w-24 p-3 border rounded-lg text-sm">
+                    <input type="date" id="wo-date" class="p-3 border rounded-lg text-sm">
+                    <button onclick="addWorkout()" class="bg-orange-500 text-white px-4 rounded-lg font-bold shadow hover:bg-orange-600">+</button>
+                </div>
+                <div id="wo-list" class="space-y-2"></div>
+            </section>
+        </main>
+
+        <div id="details-modal" class="modal-overlay">
+            <div class="bg-white rounded-xl shadow-2xl w-full max-w-md mx-4 overflow-hidden transform transition-all">
+                <div class="bg-slate-50 p-4 border-b flex justify-between items-center">
+                    <h3 class="font-bold text-slate-500 text-xs uppercase">Detalhes</h3>
+                    <button onclick="closeModal()" class="text-2xl text-slate-400 p-2">&times;</button>
+                </div>
+                <div class="p-6">
+                    <h2 class="text-2xl font-bold text-slate-800 mb-2" id="modal-title">...</h2>
+                    <span class="bg-slate-100 text-slate-600 px-3 py-1 rounded-full text-sm font-mono font-bold" id="modal-time">--:--</span>
+                    <div class="mt-4 bg-yellow-50 border-l-4 border-yellow-400 p-4 rounded text-slate-700 text-sm italic" id="modal-body">...</div>
+                </div>
+                <div class="bg-slate-50 p-4 flex gap-3 border-t">
+                    <button id="btn-modal-delete" class="flex-1 py-3 bg-red-50 text-red-600 rounded-lg font-bold border border-red-100 hover:bg-red-100">EXCLUIR</button>
+                    <button id="btn-modal-edit" class="flex-1 py-3 bg-slate-800 text-white rounded-lg font-bold hover:bg-slate-900">EDITAR</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // CONFIG
+        const PALETTE = [{c:'#3b82f6'},{c:'#10b981'},{c:'#ef4444'},{c:'#f59e0b'},{c:'#334155'}];
+        const TXT_PALETTE = [{c:'#ffffff'},{c:'#000000'},{c:'#ef4444'},{c:'#f59e0b'},{c:'#3b82f6'}];
+        
+        let db = { routine: [], finance: [], workouts: [] };
+        let userPassword = '';
+        let apiUrl = '';
+        let editingId = null; let selectedDays = []; let currentModalId = null;
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const today = new Date().toISOString().split('T')[0];
+            document.getElementById('fin-date').value = today;
+            document.getElementById('wo-date').value = today;
+            
+            createSelectors('bg-selector', 'rt-bg-color', PALETTE, '#3b82f6');
+            createSelectors('txt-selector', 'rt-txt-color', TXT_PALETTE, '#ffffff');
+            createSelectors('note-selector', 'rt-note-color', PALETTE, '#f59e0b');
+
+            // Verifica se tem URL salva
+            const savedUrl = localStorage.getItem('secure_api_url');
+            if(savedUrl) {
+                apiUrl = savedUrl;
+            } else {
+                document.getElementById('url-config-area').classList.remove('hidden');
+            }
+
+            // Tenta login automático se tiver senha salva na sessão
+            const sessPass = sessionStorage.getItem('session_pass');
+            if(sessPass) {
+                document.getElementById('login-pass').value = sessPass;
+                attemptLogin();
+            }
+        });
+
+        // --- SISTEMA DE LOGIN SEGURO ---
+        async function attemptLogin() {
+            const pass = document.getElementById('login-pass').value;
+            const urlInput = document.getElementById('api-url-input').value.trim();
+            const btn = document.getElementById('btn-login');
+            const msg = document.getElementById('login-msg');
+
+            // Salva URL se for a primeira vez
+            if(!apiUrl && urlInput) {
+                if(!urlInput.includes('script.google.com')) return alert('URL Inválida!');
+                apiUrl = urlInput;
+                localStorage.setItem('secure_api_url', urlInput);
+            }
+
+            if(!apiUrl) return alert('Você precisa configurar a URL do Google Script primeiro!');
+            
+            btn.innerHTML = '<div class="spinner"></div>';
+            btn.disabled = true;
+            msg.innerText = "Verificando credenciais...";
+
+            try {
+                // Tenta carregar dados usando a senha
+                const res = await fetch(apiUrl, {
+                    method: 'POST',
+                    body: JSON.stringify({ action: 'load', password: pass })
+                });
+                const response = await res.json();
+
+                if(response.status === 'success') {
+                    // SUCESSO
+                    userPassword = pass;
+                    db = response.data;
+                    sessionStorage.setItem('session_pass', pass); // Salva na sessão temporária
+                    
+                    document.getElementById('login-screen').style.display = 'none';
+                    document.getElementById('app-container').classList.remove('hidden');
+                    
+                    renderAll();
+                    updateTabs('tab-rotina');
+                } else {
+                    // ERRO DE SENHA
+                    throw new Error(response.message || 'Senha incorreta');
+                }
+            } catch (e) {
+                msg.innerText = "❌ Senha incorreta ou erro de conexão.";
+                btn.innerHTML = 'ENTRAR';
+                btn.disabled = false;
+            }
+        }
+
+        function logout() {
+            sessionStorage.removeItem('session_pass');
+            location.reload();
+        }
+
+        // --- SYNC ENGINE ---
+        async function syncData() {
+            const statusEl = document.getElementById('sync-status');
+            const saveBtn = document.getElementById('btn-save-routine');
+
+            statusEl.innerText = '🔄 Salvando...';
+            saveBtn.innerHTML = '<div class="spinner"></div> SALVANDO...';
+            saveBtn.disabled = true;
+
+            try {
+                const res = await fetch(apiUrl, {
+                    method: 'POST',
+                    body: JSON.stringify({ 
+                        action: 'save', 
+                        password: userPassword, 
+                        data: db 
+                    })
+                });
+                const response = await res.json();
+                
+                if(response.status === 'success') {
+                    statusEl.innerText = '✅ Salvo Seguro';
+                    setTimeout(() => statusEl.innerText = '🟢 Online', 2000);
+                } else {
+                    throw new Error('Erro no servidor');
+                }
+            } catch (e) {
+                statusEl.innerText = '❌ Erro Sync';
+                alert("Erro ao salvar. Verifique sua conexão.");
+            } finally {
+                saveBtn.innerText = 'SALVAR ATIVIDADE';
+                saveBtn.disabled = false;
+            }
+        }
+
+        // --- CORE FUNCTIONS ---
+        function createSelectors(divId, inputId, colors, def) {
+            const container = document.getElementById(divId);
+            colors.forEach(opt => {
+                const dot = document.createElement('div');
+                dot.className = `color-dot ${opt.c === def ? 'selected' : ''}`;
+                dot.style.backgroundColor = opt.c;
+                if(opt.c === '#ffffff') dot.style.border = '1px solid #cbd5e1';
+                dot.onclick = () => {
+                    document.getElementById(inputId).value = opt.c;
+                    Array.from(container.children).forEach(k => k.classList.remove('selected'));
+                    dot.classList.add('selected');
+                };
+                container.appendChild(dot);
+            });
+        }
+
+        function toggleDay(btn, val) {
+            const idx = selectedDays.indexOf(val);
+            if(idx > -1) { selectedDays.splice(idx, 1); btn.classList.remove('selected'); } 
+            else { selectedDays.push(val); btn.classList.add('selected'); }
+        }
+
+        function toggleAllDays() {
+            const allVals = ['1','2','3','4','5','6','0'];
+            const btns = document.querySelectorAll('.day-btn');
+            if(selectedDays.length === 7) { selectedDays = []; btns.forEach(b => b.classList.remove('selected')); }
+            else { selectedDays = [...allVals]; btns.forEach(b => b.classList.add('selected')); }
+        }
+
+        function saveRoutineItem() {
+            const name = document.getElementById('rt-name').value;
+            const start = document.getElementById('rt-start').value;
+            const end = document.getElementById('rt-end').value;
+            if(!name || !start || !end) return alert("Preencha atividade e horários!");
+            if(selectedDays.length === 0) return alert("Selecione os dias!");
+
+            const item = {
+                id: editingId || Date.now(),
+                name, start, end,
+                notes: document.getElementById('rt-notes').value,
+                weekdays: [...selectedDays],
+                bgColor: document.getElementById('rt-bg-color').value,
+                txtColor: document.getElementById('rt-txt-color').value,
+                noteColor: document.getElementById('rt-note-color').value
+            };
+
+            if(editingId) {
+                const idx = db.routine.findIndex(i => i.id === editingId);
+                if(idx > -1) db.routine[idx] = item;
+            } else {
+                db.routine.push(item);
+            }
+            
+            resetForm();
+            renderAll(); 
+            syncData(); // SYNC
+        }
+
+        function editRoutineItem(id) {
+            const item = db.routine.find(i => i.id === id);
+            if(!item) return;
+            
+            document.getElementById('rt-name').value = item.name;
+            document.getElementById('rt-start').value = item.start;
+            document.getElementById('rt-end').value = item.end;
+            document.getElementById('rt-notes').value = item.notes || '';
+            document.getElementById('rt-bg-color').value = item.bgColor || '#3b82f6';
+            document.getElementById('rt-txt-color').value = item.txtColor || '#ffffff';
+            document.getElementById('rt-note-color').value = item.noteColor || '#f59e0b';
+            
+            selectedDays = item.weekdays || [];
+            document.querySelectorAll('.day-btn').forEach(btn => {
+                const v = btn.getAttribute('onclick').match(/'(\d)'/)[1];
+                if(selectedDays.includes(v)) btn.classList.add('selected'); else btn.classList.remove('selected');
+            });
+
+            editingId = id;
+            document.getElementById('btn-save-routine').innerText = "SALVAR ALTERAÇÕES";
+            document.getElementById('btn-cancel-edit').classList.remove('hidden');
+        }
+
+        function resetForm() {
+            editingId = null; selectedDays = [];
+            document.getElementById('rt-name').value = '';
+            document.getElementById('rt-notes').value = '';
+            document.querySelectorAll('.day-btn').forEach(b => b.classList.remove('selected'));
+            document.getElementById('btn-save-routine').innerText = "SALVAR ATIVIDADE";
+            document.getElementById('btn-cancel-edit').classList.add('hidden');
+        }
+
+        // --- MODAL ---
+        function openDetails(id) {
+            const item = db.routine.find(i => i.id === id);
+            if(!item) return;
+            currentModalId = id;
+            document.getElementById('modal-title').innerText = item.name;
+            document.getElementById('modal-time').innerText = `${item.start} - ${item.end}`;
+            document.getElementById('modal-body').innerText = item.notes || "Sem observações";
+            document.getElementById('details-modal').classList.add('modal-active');
+        }
+        function closeModal() { document.getElementById('details-modal').classList.remove('modal-active'); currentModalId = null; }
+
+        document.getElementById('btn-modal-delete').onclick = () => {
+            if(confirm("Excluir definitivamente?")) {
+                db.routine = db.routine.filter(i => i.id !== currentModalId);
+                if(editingId === currentModalId) resetForm();
+                closeModal();
+                renderAll();
+                syncData();
+            }
+        };
+        document.getElementById('btn-modal-edit').onclick = () => {
+            editRoutineItem(currentModalId);
+            closeModal();
+            window.scrollTo({top:0, behavior:'smooth'});
+        };
+
+        // --- RENDER ---
+        function renderAll() {
+            // Routine
+            const grid = document.getElementById('week-grid');
+            grid.innerHTML = '';
+            const days = ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
+            
+            days.forEach((day, idx) => {
+                const dayVal = idx.toString();
+                const isToday = new Date().getDay() === idx;
+                
+                const col = document.createElement('div');
+                col.className = `bg-white rounded-xl border border-slate-200 min-h-[150px] ${isToday ? 'ring-2 ring-slate-800' : ''}`;
+                col.innerHTML = `<div class="p-3 border-b text-center font-bold text-xs uppercase ${isToday ? 'bg-slate-800 text-white' : 'bg-slate-50 text-slate-500'} rounded-t-xl">${day}</div><div class="p-2 space-y-2 routine-content"></div>`;
+                grid.appendChild(col);
+
+                const tasks = db.routine.filter(t => t.weekdays && t.weekdays.includes(dayVal));
+                tasks.sort((a,b) => a.start.localeCompare(b.start));
+
+                const container = col.querySelector('.routine-content');
+                tasks.forEach(t => {
+                    const div = document.createElement('div');
+                    div.className = `task-card p-3 rounded-lg shadow-sm border border-black/5 relative min-h-[60px] hover:shadow-md transition-all`;
+                    div.style.backgroundColor = t.bgColor || '#3b82f6';
+                    div.style.color = t.txtColor || '#fff';
+                    div.onclick = () => openDetails(t.id);
+                    
+                    div.innerHTML = `
+                        <div class="font-bold opacity-90 text-[10px] mb-1">${t.start} - ${t.end}</div>
+                        <div class="font-bold text-xs leading-tight truncate">${t.name}</div>
+                        ${t.notes ? `<div class="mt-2 text-center text-[9px] bg-white/20 rounded font-bold uppercase">Obs</div>` : ''}
+                    `;
+                    container.appendChild(div);
+                });
+            });
+
+            // Finances
+            const fList = document.getElementById('fin-list');
+            fList.innerHTML = '';
+            let total = 0;
+            db.finance.sort((a,b) => new Date(b.date) - new Date(a.date)).forEach(i => {
+                total += i.val;
+                fList.innerHTML += `<tr class="border-b"><td class="p-4 text-slate-500">${i.date.split('-').reverse().join('/')}</td><td class="p-4 font-bold">${i.desc}</td><td class="p-4 text-right">R$ ${i.val.toFixed(2)}</td><td class="p-4 text-center"><button onclick="deleteFin(${i.id})" class="text-red-400 font-bold hover:bg-red-50 px-2 rounded">×</button></td></tr>`;
+            });
+            document.getElementById('fin-total').innerText = total.toLocaleString('pt-BR', {style:'currency',currency:'BRL'});
+
+            // Workouts
+            const wList = document.getElementById('wo-list');
+            wList.innerHTML = '';
+            db.workouts.sort((a,b) => new Date(b.date) - new Date(a.date)).forEach(i => {
+                wList.innerHTML += `<div class="bg-white p-3 rounded-lg border flex justify-between items-center text-sm"><div><span class="text-xs bg-orange-100 text-orange-600 px-2 py-1 rounded font-bold">${i.date.split('-').reverse().join('/')}</span><div class="font-bold mt-1">${i.name}</div><div class="text-slate-500">${i.reps}</div></div><button onclick="deleteWork(${i.id})" class="text-slate-300 hover:text-red-500 text-lg px-2">×</button></div>`;
+            });
+        }
+
+        // --- SUB FUNCTIONS ---
+        window.addFinance = () => {
+            const desc = document.getElementById('fin-desc').value;
+            const val = parseFloat(document.getElementById('fin-val').value);
+            const date = document.getElementById('fin-date').value;
+            if(!desc || isNaN(val)) return;
+            db.finance.push({id:Date.now(), desc, val, date});
+            document.getElementById('fin-desc').value = ''; document.getElementById('fin-val').value = '';
+            renderAll(); syncData();
+        };
+        window.deleteFin = (id) => { if(confirm('Excluir?')) { db.finance = db.finance.filter(i=>i.id!==id); renderAll(); syncData(); }};
+
+        window.addWorkout = () => {
+            const name = document.getElementById('wo-name').value;
+            const reps = document.getElementById('wo-reps').value;
+            const date = document.getElementById('wo-date').value;
+            if(!name) return;
+            db.workouts.push({id:Date.now(), name, reps, date});
+            document.getElementById('wo-name').value = ''; document.getElementById('wo-reps').value = '';
+            renderAll(); syncData();
+        };
+        window.deleteWork = (id) => { if(confirm('Excluir?')) { db.workouts = db.workouts.filter(i=>i.id!==id); renderAll(); syncData(); }};
+
+        window.switchTab = (id) => { updateTabs(id); };
+        window.updateTabs = (id) => {
+            document.querySelectorAll('.tab-content').forEach(e => e.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+            const btns = {'tab-rotina':'btn-tab-rotina','tab-financeiro':'btn-tab-financeiro','tab-treinos':'btn-tab-treinos'};
+            Object.values(btns).forEach(b => document.getElementById(b).className = "flex-1 py-4 text-sm font-semibold hover:bg-slate-800 transition-all border-b-4 border-transparent text-slate-400");
+            document.getElementById(btns[id]).className = "flex-1 py-4 text-sm font-semibold bg-slate-800 text-white border-b-4 border-blue-500";
+        };
+    </script>
+</body>
+</html>
